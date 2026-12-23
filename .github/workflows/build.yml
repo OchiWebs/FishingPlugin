@@ -1,0 +1,50 @@
+name: Build Plugin
+
+on:
+  push:
+    paths: ['**.zip', '.github/workflows/build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Ekstrak zip plugin
+        run: |
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -ne 1 ]; then
+            echo "::error::Harus ada tepat 1 file .zip di halaman utama repo (ada ${#zips[@]})"
+            exit 1
+          fi
+          unzip -q "${zips[0]}" -d src-zip
+          settings=$(find src-zip -name settings.gradle.kts | head -n 1)
+          if [ -z "$settings" ]; then
+            echo "::error::settings.gradle.kts tidak ada di dalam zip"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$settings")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.2.1'
+          cache-provider: basic
+
+      - name: Build
+        run: gradle build -p "$PROJECT_DIR" --no-daemon
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FishingPlugin-jar
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
+          if-no-files-found: error
